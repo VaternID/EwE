@@ -456,6 +456,7 @@ class RPCCore:
         vndb_developer = ''
         vndb_status = ''
         vndb_length = ''
+        official_vndb_length = ''
         vndb_year = ''
         vndb_released = ''
         vndb_url = settings.get('vndb_url', '')
@@ -471,13 +472,17 @@ class RPCCore:
                 if vndb_released[:4].isdigit():
                     vndb_year = vndb_released[:4]
                 try:
-                    vndb_length = self.VNDB_LENGTH_LABELS.get(int(vndb_data.get('length')), '')
+                    vndb_length = self.VNDB_LENGTH_LABELS.get(self._hours_to_length(float(vndb_data.get('community_hours'))), '')
                 except (TypeError, ValueError):
                     vndb_length = ''
+                try:
+                    official_vndb_length = self.VNDB_LENGTH_LABELS.get(int(vndb_data.get('length')), '')
+                except (TypeError, ValueError):
+                    official_vndb_length = ''
         if not vndb_status:
             vndb_status = 'Reading'
         now_struct = time.localtime()
-        context = {'vn_name': str(settings.get('vn_name') or settings.get('activity_name') or game_key), 'activity_name': self.get_activity_name(game_key), 'exe_name': str(settings.get('exe_name') or game_key), 'game_key': str(game_key), 'window_title': window_title, 'large_text': str(settings.get('large_text') or ''), 'vndb_url': str(vndb_url), 'vndb_rating': str(vndb_rating), 'vndb_developer': str(vndb_developer), 'vndb_status': str(vndb_status), 'vndb_length': str(vndb_length), 'vndb_year': str(vndb_year), 'vndb_released': str(vndb_released), 'elapsed_time': self.format_elapsed_time(), 'date': time.strftime('%Y-%m-%d', now_struct), 'time': time.strftime('%H:%M', now_struct)}
+        context = {'vn_name': str(settings.get('vn_name') or settings.get('activity_name') or game_key), 'activity_name': self.get_activity_name(game_key), 'exe_name': str(settings.get('exe_name') or game_key), 'game_key': str(game_key), 'window_title': window_title, 'large_text': str(settings.get('large_text') or ''), 'vndb_url': str(vndb_url), 'vndb_rating': str(vndb_rating), 'vndb_developer': str(vndb_developer), 'vndb_status': str(vndb_status), 'vndb_length': str(vndb_length), 'official_vndb_length': str(official_vndb_length), 'vndb_year': str(vndb_year), 'vndb_released': str(vndb_released), 'elapsed_time': self.format_elapsed_time(), 'date': time.strftime('%Y-%m-%d', now_struct), 'time': time.strftime('%H:%M', now_struct)}
         for key, value in self.get_custom_python_context().items():
             context.setdefault(key, value)
         return context
@@ -507,6 +512,20 @@ class RPCCore:
         if transform['trim']:
             text = text.strip()
         return text or '   '
+
+    @staticmethod
+    def normalize_fullwidth(text):
+        text = str(text or '')
+        out = []
+        for ch in text:
+            code = ord(ch)
+            if code == 0x3000:
+                out.append(' ')
+            elif 0xFF01 <= code <= 0xFF5E:
+                out.append(chr(code - 0xFEE0))
+            else:
+                out.append(ch)
+        return ''.join(out)
 
     def render_custom_field(self, game_key, template, transform=None, snapshot=None):
         context = self.get_template_context(game_key, snapshot)
@@ -831,6 +850,9 @@ class RPCCore:
                 else:
                     details = self.render_custom_cycle_field(exe, 'custom_details_cycle_enabled', 'custom_details_cycle_items', 'custom_details_template', 'custom_details_cycle_seconds', 'custom_details_transform', 'custom_details', '{vn_name}', snapshot)
                     state = self.render_custom_cycle_field(exe, 'custom_state_cycle_enabled', 'custom_state_cycle_items', 'custom_state_template', 'custom_state_cycle_seconds', 'custom_state_transform', 'custom_state', '{window_title}', snapshot)
+                    if settings.get('convert_fullwidth', False):
+                        details = self.normalize_fullwidth(details)
+                        state = self.normalize_fullwidth(state)
             elif mode == 'vndb':
                 if not (settings.get('vndb_url', '') or '').strip():
                     details = '   '
@@ -1081,7 +1103,7 @@ class RPCCore:
         return {}
 
     def add_new_game_config(self, exe_name, config_data):
-        defaults = {'vn_name': exe_name, 'exe_name': exe_name, 'extra_exe_names': [], 'exe_path': '', 'exe_icon_path': '', 'match_path_contains': '', 'details_mode': 'manual', 'details': '   ', 'state': '   ', 'activity_name': exe_name, 'large_image': '', 'cover_url': '', 'image_source_path': '', 'image_host': 'freeimage', 'large_text': '', 'vndb_url': '', 'vndb_swap_details_state': False, 'vndb_state_template': DEFAULT_VNDB_STATE_TEMPLATE, 'vndb_details_cycle_seconds': 5, 'vndb_details_cycle_items': list(DEFAULT_VNDB_DETAILS_ITEMS), 'vndb_details_transform': {'prefix': '', 'suffix': '', 'remove': [], 'replace': {}, 'trim': True}, 'vndb_state_transform': {'prefix': '', 'suffix': '', 'remove': [], 'replace': {}, 'trim': True}, 'custom_details_template': '{vndb_status}', 'custom_details_cycle_enabled': True, 'custom_details_cycle_seconds': 5, 'custom_details_cycle_items': list(DEFAULT_VNDB_DETAILS_ITEMS), 'custom_state_template': DEFAULT_VNDB_STATE_TEMPLATE, 'custom_state_cycle_enabled': False, 'custom_state_cycle_seconds': 5, 'custom_state_cycle_items': [DEFAULT_VNDB_STATE_TEMPLATE], 'custom_details_transform': {'prefix': '', 'suffix': '', 'remove': [], 'replace': {}, 'trim': True}, 'custom_state_transform': {'prefix': '', 'suffix': '', 'remove': [], 'replace': {}, 'trim': True}}
+        defaults = {'vn_name': exe_name, 'exe_name': exe_name, 'extra_exe_names': [], 'exe_path': '', 'exe_icon_path': '', 'match_path_contains': '', 'details_mode': 'manual', 'details': '   ', 'state': '   ', 'activity_name': exe_name, 'large_image': '', 'cover_url': '', 'image_source_path': '', 'image_host': 'freeimage', 'large_text': '', 'vndb_url': '', 'vndb_swap_details_state': False, 'vndb_state_template': DEFAULT_VNDB_STATE_TEMPLATE, 'vndb_details_cycle_seconds': 5, 'vndb_details_cycle_items': list(DEFAULT_VNDB_DETAILS_ITEMS), 'vndb_details_transform': {'prefix': '', 'suffix': '', 'remove': [], 'replace': {}, 'trim': True}, 'vndb_state_transform': {'prefix': '', 'suffix': '', 'remove': [], 'replace': {}, 'trim': True}, 'custom_details_template': '{vndb_status}', 'custom_details_cycle_enabled': True, 'custom_details_cycle_seconds': 5, 'custom_details_cycle_items': list(DEFAULT_VNDB_DETAILS_ITEMS), 'custom_state_template': DEFAULT_VNDB_STATE_TEMPLATE, 'custom_state_cycle_enabled': False, 'custom_state_cycle_seconds': 5, 'custom_state_cycle_items': [DEFAULT_VNDB_STATE_TEMPLATE], 'custom_details_transform': {'prefix': '', 'suffix': '', 'remove': [], 'replace': {}, 'trim': True}, 'custom_state_transform': {'prefix': '', 'suffix': '', 'remove': [], 'replace': {}, 'trim': True}, 'convert_fullwidth': False}
         final = copy.deepcopy(defaults)
         final.update(config_data)
         existing = self.config.get(exe_name)
@@ -1181,6 +1203,56 @@ class RPCCore:
             return None
     VNDB_LENGTH_LABELS = {1: 'Very Short (<2h)', 2: 'Short (2-10h)', 3: 'Medium (10-30h)', 4: 'Long (30-50h)', 5: 'Very Long (>50h)'}
 
+    @staticmethod
+    def _parse_vndb_length_cell(cell):
+        cell = (cell or '').strip().lower()
+        for label, value in (('very short', 1), ('very long', 5), ('short', 2), ('medium', 3), ('long', 4)):
+            if cell.startswith(label):
+                return value
+        return None
+
+    @staticmethod
+    def _parse_playtime_hours(cell):
+        if not cell:
+            return None
+        m = re.search(r'(\d+(?:\.\d+)?)\s*h(?:\s*(\d+)\s*m)?', cell)
+        if not m:
+            return None
+        hours = float(m.group(1))
+        minutes = float(m.group(2) or 0)
+        return hours + minutes / 60.0
+
+    @staticmethod
+    def _hours_to_length(hours):
+        if hours < 2:
+            return 1
+        if hours < 10:
+            return 2
+        if hours < 30:
+            return 3
+        if hours < 50:
+            return 4
+        return 5
+
+    def scrape_vndb_community_hours(self, vndb_url):
+        match = re.search('v(\\d+)', vndb_url or '')
+        if not match:
+            return None
+        url = f'https://vndb.org/v{match.group(1)}'
+        try:
+            _vndb_limiter.wait()
+            response = _vndb_session.get(url, headers=BROWSER_HEADERS, timeout=15)
+            response.raise_for_status()
+            page = response.text
+        except requests.exceptions.RequestException as e:
+            print(f'[VNDB scrape community hours] error: {e}')
+            return None
+        playtime_match = re.search(r'Play time</td><td>(.*?)</td>', page, re.S)
+        if not playtime_match:
+            return None
+        cell = re.sub(r'<[^>]+>', '', playtime_match.group(1)).strip()
+        return self._parse_playtime_hours(cell)
+
     def scrape_vndb_page(self, vndb_url):
         match = re.search('v(\\d+)', vndb_url or '')
         if not match:
@@ -1203,10 +1275,7 @@ class RPCCore:
             playtime_match = re.search(r'Play time</td><td>(.*?)</td>', page, re.S)
             if playtime_match:
                 cell = re.sub(r'<[^>]+>', '', playtime_match.group(1)).strip()
-                for label, value in (('Very Short', 1), ('Very Long', 5), ('Short', 2), ('Medium', 3), ('Long', 4)):
-                    if cell.startswith(label):
-                        length = value
-                        break
+                length = self._parse_vndb_length_cell(cell) or ''
             developer = ''
             developer_match = re.search(r'Developer</td><td>(.*?)</td>', page, re.S)
             if developer_match:
@@ -1264,6 +1333,7 @@ class RPCCore:
                 print(f'[VNDB] API unavailable, scraped page data for {vndb_url}')
         if result is None:
             return None
+        result['community_hours'] = self.scrape_vndb_community_hours(vndb_url)
         self.vndb_cache[vndb_url] = result
         self._persist_vndb_cache(vndb_url, result)
         return result
@@ -2094,7 +2164,7 @@ def arm_window_picker(btn, on_capture, seconds=5):
     btn.setFixedSize(btn.size())
     paint(seconds)
     timer.start()
-CUSTOM_VARIABLES = ['vn_name', 'activity_name', 'window_title', 'exe_name', 'game_key', 'large_text', 'vndb_url', 'vndb_rating', 'vndb_developer', 'vndb_status', 'vndb_length', 'vndb_year', 'vndb_released', 'elapsed_time', 'date', 'time']
+CUSTOM_VARIABLES = ['vn_name', 'activity_name', 'window_title', 'exe_name', 'game_key', 'large_text', 'vndb_url', 'vndb_rating', 'vndb_developer', 'vndb_status', 'vndb_length', 'official_vndb_length', 'vndb_year', 'vndb_released', 'elapsed_time', 'date', 'time']
 
 CUSTOM_SCRIPT_DIR_NAME = 'Custom'
 
@@ -5140,6 +5210,8 @@ class RPCMainWindow(QMainWindow):
         layout.addWidget(vndb_radio)
         layout.addWidget(manual_radio)
         layout.addWidget(custom_radio)
+        convert_fullwidth_checkbox = QCheckBox('Convert full-width to normal (ＡＢＣ１２３ -> ABC123)')
+        convert_fullwidth_checkbox.setChecked(bool(existing_config.get('convert_fullwidth', False)))
         manual_fields = QWidget()
         m_layout = QVBoxLayout(manual_fields)
         m_details = QLineEdit(existing_config.get('details', '   '))
@@ -5702,6 +5774,7 @@ class RPCMainWindow(QMainWindow):
             vndb_developer = ''
             vndb_status = ''
             vndb_length = ''
+            official_vndb_length = ''
             vndb_released = ''
             vndb_url = vndb_url_input.text().strip()
             if vndb_url:
@@ -5711,7 +5784,6 @@ class RPCMainWindow(QMainWindow):
                     vndb_rating = str(vndb_data.get('rating', '') or '')
                     vndb_developer = str(vndb_data.get('developer', '') or '')
                     vndb_status = str(vndb_data.get('user_status', '') or '')
-                    vndb_length = vndb_data.get('length') or ''
                     vndb_released = str(vndb_data.get('released') or '')
             if vndb_status == 'Playing':
                 vndb_status = 'Reading'
@@ -5722,10 +5794,14 @@ class RPCMainWindow(QMainWindow):
             else:
                 vndb_year = ''
             try:
-                vndb_length = self.rpc_core.VNDB_LENGTH_LABELS.get(int(vndb_length), '')
-            except (TypeError, ValueError):
+                vndb_length = self.rpc_core.VNDB_LENGTH_LABELS.get(self.rpc_core._hours_to_length(float(vndb_data.get('community_hours'))), '')
+            except (TypeError, ValueError, NameError, AttributeError):
                 vndb_length = ''
-            context = {'vn_name': vn_name, 'activity_name': activity_name, 'window_title': preview_active_window_title(), 'exe_name': current_exe_name(), 'game_key': exe_name, 'large_text': large_text_input.text().strip() or vn_name, 'vndb_url': vndb_url, 'vndb_rating': vndb_rating, 'vndb_developer': vndb_developer, 'vndb_status': vndb_status, 'vndb_length': vndb_length, 'vndb_year': vndb_year, 'vndb_released': vndb_released, 'elapsed_time': preview_elapsed(), 'date': time.strftime('%Y-%m-%d'), 'time': time.strftime('%H:%M')}
+            try:
+                official_vndb_length = self.rpc_core.VNDB_LENGTH_LABELS.get(int(vndb_data.get('length')), '')
+            except (TypeError, ValueError, NameError, AttributeError):
+                official_vndb_length = ''
+            context = {'vn_name': vn_name, 'activity_name': activity_name, 'window_title': preview_active_window_title(), 'exe_name': current_exe_name(), 'game_key': exe_name, 'large_text': large_text_input.text().strip() or vn_name, 'vndb_url': vndb_url, 'vndb_rating': vndb_rating, 'vndb_developer': vndb_developer, 'vndb_status': vndb_status, 'vndb_length': vndb_length, 'official_vndb_length': official_vndb_length, 'vndb_year': vndb_year, 'vndb_released': vndb_released, 'elapsed_time': preview_elapsed(), 'date': time.strftime('%Y-%m-%d'), 'time': time.strftime('%H:%M')}
             try:
                 for key, value in self.rpc_core.get_custom_python_context().items():
                     context.setdefault(key, value)
@@ -5936,6 +6012,9 @@ class RPCMainWindow(QMainWindow):
                 state_preview = state_rendered
                 details_preview = preview_apply_transform(details_preview, custom_details_prefix, custom_details_suffix, custom_details_remove, custom_details_replace, custom_details_trim)
                 state_preview = preview_apply_transform(state_preview, custom_state_prefix, custom_state_suffix, custom_state_remove, custom_state_replace, custom_state_trim)
+                if convert_fullwidth_checkbox.isChecked():
+                    details_preview = self.rpc_core.normalize_fullwidth(details_preview)
+                    state_preview = self.rpc_core.normalize_fullwidth(state_preview)
             for btn in var_buttons:
                 try:
                     _name = btn.text().strip('{}')
@@ -6074,6 +6153,7 @@ class RPCMainWindow(QMainWindow):
             manual_fields.setVisible(manual_radio.isChecked())
             vndb_fields.setVisible(vndb_radio.isChecked())
             custom_fields.setVisible(custom_radio.isChecked())
+            convert_fullwidth_checkbox.setVisible(custom_radio.isChecked())
             sync_content_min_height()
             update_custom_cycle_visibility()
             update_vndb_availability()
@@ -6092,7 +6172,7 @@ class RPCMainWindow(QMainWindow):
         preview_text_edits = [vndb_details_cycle_items, vndb_details_remove, vndb_details_replace, vndb_state_remove, vndb_state_replace, custom_details_cycle_items, custom_state_cycle_items, custom_details_template, custom_state_template, custom_details_prefix, custom_details_suffix, custom_state_prefix, custom_state_suffix, custom_details_remove, custom_details_replace, custom_state_remove, custom_state_replace]
         for widget in preview_text_edits:
             widget.textChanged.connect(update_preview)
-        for widget in [manual_radio, vndb_radio, custom_radio, swap_checkbox, vndb_details_trim, vndb_state_trim, custom_details_template_radio, custom_details_cycle_radio, custom_state_template_radio, custom_state_cycle_radio, custom_details_trim, custom_state_trim]:
+        for widget in [manual_radio, vndb_radio, custom_radio, swap_checkbox, vndb_details_trim, vndb_state_trim, custom_details_template_radio, custom_details_cycle_radio, custom_state_template_radio, custom_state_cycle_radio, custom_details_trim, custom_state_trim, convert_fullwidth_checkbox]:
             widget.toggled.connect(update_preview)
         preview_timer = QTimer(dialog)
         preview_timer.timeout.connect(update_preview)
@@ -6109,6 +6189,7 @@ class RPCMainWindow(QMainWindow):
             default_image_check.setChecked(True)
         update_image_mode_visibility()
         image_settings_dirty = False
+        outer_layout.addWidget(convert_fullwidth_checkbox)
         update_mode()
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         outer_layout.addWidget(buttons)
@@ -6159,6 +6240,7 @@ class RPCMainWindow(QMainWindow):
                 config['custom_state_cycle_items'] = self.parse_multiline_list(custom_state_cycle_items.toPlainText())
                 config['custom_details_transform'] = {'prefix': _single_line_value(custom_details_prefix), 'suffix': _single_line_value(custom_details_suffix), 'remove': self.parse_multiline_list(custom_details_remove.toPlainText()), 'replace': self.parse_replace_lines(custom_details_replace.toPlainText()), 'trim': custom_details_trim.isChecked()}
                 config['custom_state_transform'] = {'prefix': _single_line_value(custom_state_prefix), 'suffix': _single_line_value(custom_state_suffix), 'remove': self.parse_multiline_list(custom_state_remove.toPlainText()), 'replace': self.parse_replace_lines(custom_state_replace.toPlainText()), 'trim': custom_state_trim.isChecked()}
+                config['convert_fullwidth'] = convert_fullwidth_checkbox.isChecked()
             source_path = pending_image['path'].strip()
             if source_path:
                 kind = pending_image['kind'] or 'image'
